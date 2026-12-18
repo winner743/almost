@@ -1,2 +1,3 @@
-# almost
-Website deployed via GitHub Pages
+# Almost
+
+Hosted on GitHub Pages.
