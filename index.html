@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WNR Token Auto-APK Builder</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --card: rgba(15, 23, 42, 0.9);
+    --border: rgba(56, 189, 248, 0.25);
+    --accent: #38bdf8;
+    --accent2: #818cf8;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --err: #ef4444;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body {
+    margin: 0; padding: 16px; min-height: 100vh; color: var(--text);
+    background: radial-gradient(circle at top right, #111c36, #070b14 60%);
+  }
+  .wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px; backdrop-filter: blur(12px);
+  }
+  h1 { margin: 0; font-size: 1.25rem; }
+  p { margin: 4px 0 0; color: var(--muted); font-size: 0.85rem; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .tab {
+    padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+    background: rgba(2, 6, 23, 0.7); color: var(--muted); font-weight: 600; cursor: pointer;
+  }
+  .tab.active {
+    color: #fff; border-color: var(--accent);
+    background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(129,140,248,0.22));
+  }
+  .drop {
+    border: 1.5px dashed var(--accent); border-radius: 12px; padding: 18px;
+    text-align: center; cursor: pointer; background: rgba(56,189,248,0.05);
+  }
+  .drop input { display: none; }
+  .drop strong { display: block; color: var(--accent); margin-bottom: 4px; }
+  .meta { margin-top: 8px; font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+  .list {
+    margin-top: 8px; max-height: 180px; overflow: auto; display: none;
+    background: rgba(2,6,23,0.7); border-radius: 10px; padding: 8px; font-size: 0.78rem;
+  }
+  .item { display: flex; justify-content: space-between; gap: 8px; padding: 4px 2px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+  input, select {
+    width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--border);
+    background: rgba(2,6,23,0.85); color: #fff; outline: none;
+  }
+  .row-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 560px) { .row-btn { grid-template-columns: 1fr; } }
+  .btn {
+    width: 100%; padding: 12px; border: none; border-radius: 12px; cursor: pointer;
+    font-weight: 700; font-size: 0.94rem; color: #020617;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+  }
+  .btn.alt { background: rgba(30,41,59,0.95); color: var(--text); border: 1px solid var(--border); }
+  .log {
+    margin-top: 10px; background: rgba(2,6,23,0.85); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.76rem;
+    max-height: 200px; overflow: auto; white-space: pre-wrap; color: var(--ok);
+  }
+  .log.warn { color: var(--warn); }
+  .log.err { color: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>WNR Token Auto-APK Builder</h1>
+    <p>Pilih file/folder apa saja, cek kelengkapan file, lalu push otomatis ke GitHub pakai Token untuk memicu build APK.</p>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <button type="button" class="tab active" id="btnFile" onclick="setMode('file')">Pilih File</button>
+      <button type="button" class="tab" id="btnFolder" onclick="setMode('folder')">Pilih Folder</button>
+    </div>
+    <div class="drop" onclick="pick()">
+      <strong id="dropTitle">Klik untuk pilih file (multiple)</strong>
+      <span>Mendukung .html, .js, .json, .lua, .py, .gradle, .xml, dll.</span>
+      <input type="file" id="fileInput" multiple>
+      <input type="file" id="folderInput" webkitdirectory directory multiple>
+    </div>
+    <div class="meta">
+      <span id="countInfo">0 file</span>
+      <span id="sizeInfo">0 KB</span>
+      <span id="skipInfo">0 gagal baca</span>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+
+  <div class="card">
+    <div class="grid">
+      <div>
+        <label>GitHub Token (PAT, tidak disimpan permanen)</label>
+        <input type="password" id="ghToken" placeholder="ghp_... atau github_pat_...">
+      </div>
+      <div>
+        <label>GitHub Username / Owner</label>
+        <input type="text" id="ghOwner" placeholder="winner743">
+      </div>
+      <div>
+        <label>Nama Repo Baru</label>
+        <input type="text" id="ghRepo" value="wnr-apk-build">
+      </div>
+      <div>
+        <label>Nama APK & App</label>
+        <input type="text" id="appName" value="MyApp">
+      </div>
+      <div>
+        <label>Package Name</label>
+        <input type="text" id="pkgName" value="com.wnr.myapp">
+      </div>
+      <div>
+        <label>Entry Point</label>
+        <select id="entrySelect"><option value="__BUNDLE_ONLY__">AUTO / Semua Script</option></select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row-btn">
+      <button type="button" class="btn" onclick="autoCreateAndPush()">Buat Repo & Push APK Auto</button>
+      <button type="button" class="btn alt" onclick="downloadZipFull()">Download ZIP Lengkap</button>
+    </div>
+    <div class="log" id="log">Siap.</div>
+  </div>
+</div>
+
+<script>
+let mode = 'file';
+let loadedFiles = []; // { path, bytes, size }
+let skippedCount = 0;
+
+function logMsg(msg, type = '') {
+  const el = document.getElementById('log');
+  el.className = 'log' + (type ? ' ' + type : '');
+  el.textContent += '\n' + msg;
+  el.scrollTop = el.scrollHeight;
+}
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('btnFile').classList.toggle('active', m === 'file');
+  document.getElementById('btnFolder').classList.toggle('active', m === 'folder');
+  document.getElementById('dropTitle').textContent = m === 'file'
+    ? 'Klik untuk pilih file (multiple)'
+    : 'Klik untuk pilih seluruh folder';
+}
+
+function pick() {
+  if (mode === 'file') document.getElementById('fileInput').click();
+  else document.getElementById('folderInput').click();
+}
+
+function relPath(f) {
+  return (f.webkitRelativePath && f.webkitRelativePath.length > 0)
+    ? f.webkitRelativePath.replace(/^[^/]+\//, '')
+    : f.name;
+}
+
+async function onPick(fileList) {
+  const raw = Array.from(fileList || []);
+  loadedFiles = [];
+  skippedCount = 0;
+  const list = document.getElementById('list');
+  const sel = document.getElementById('entrySelect');
+  list.innerHTML = '';
+  sel.innerHTML = '<option value="__BUNDLE_ONLY__">AUTO / Semua Script</option>';
+
+  if (!raw.length) {
+    list.style.display = 'none';
+    return;
+  }
+  list.style.display = 'block';
+  document.getElementById('log').textContent = `Membaca ${raw.length} file...`;
+
+  let totalBytes = 0;
+  const results = await Promise.allSettled(raw.map(async f => {
+    const buf = await f.arrayBuffer();
+    return { path: relPath(f), bytes: new Uint8Array(buf), size: f.size };
+  }));
+
+  results.forEach((r, idx) => {
+    if (r.status === 'fulfilled') {
+      loadedFiles.push(r.value);
+      totalBytes += r.value.size;
+    } else {
+      skippedCount++;
+      logMsg(`SKIP: ${raw[idx]?.name || 'file'} (${r.reason?.message || 'gagal baca'})`, 'warn');
+    }
+  });
+
+  loadedFiles.sort((a, b) => a.path.localeCompare(b.path));
+  loadedFiles.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'item';
+    row.innerHTML = `<span>${item.path}</span><span>${(item.size / 1024).toFixed(1)} KB</span>`;
+    list.appendChild(row);
+
+    const opt = document.createElement('option');
+    opt.value = item.path;
+    opt.textContent = item.path;
+    sel.appendChild(opt);
+  });
+
+  const firstHtml = loadedFiles.find(x => /\.html?$/i.test(x.path));
+  sel.value = firstHtml ? firstHtml.path : '__BUNDLE_ONLY__';
+
+  document.getElementById('countInfo').textContent = `${loadedFiles.length} file terbaca`;
+  document.getElementById('sizeInfo').textContent = `${(totalBytes / 1024).toFixed(1)} KB`;
+  document.getElementById('skipInfo').textContent = `${skippedCount} gagal baca`;
+  logMsg(`Selesai baca: ${loadedFiles.length} file (skip: ${skippedCount}).`);
+}
+
+document.getElementById('fileInput').addEventListener('change', e => onPick(e.target.files));
+document.getElementById('folderInput').addEventListener('change', e => onPick(e.target.files));
+
+function bytesToBase64(bytes) {
+  const chunk = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function buildProjectEntries() {
+  const rawName = document.getElementById('appName').value.trim() || 'MyApp';
+  const safeName = rawName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const pkg = document.getElementById('pkgName').value.trim() || 'com.wnr.myapp';
+  const entry = document.getElementById('entrySelect').value;
+  const pkgPath = pkg.replace(/\./g, '/');
+  const enc = s => new TextEncoder().encode(s);
+
+  const entries = loadedFiles.map(f => ({
+    path: `app/src/main/assets/${f.path}`,
+    bytes: f.bytes
+  }));
+
+  entries.push({
+    path: 'app/src/main/AndroidManifest.xml',
+    bytes: enc(`<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="@string/app_name" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>`)
+  });
+
+  entries.push({
+    path: 'app/src/main/res/values/strings.xml',
+    bytes: enc(`<resources><string name="app_name">${rawName}</string></resources>`)
+  });
+
+  entries.push({
+    path: `app/src/main/java/${pkgPath}/MainActivity.java`,
+    bytes: enc(`package ${pkg};
+import android.app.Activity;
+import android.os.Bundle;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+public class MainActivity extends Activity {
+    private WebView webView;
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        webView = new WebView(this);
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setAllowFileAccess(true);
+        webView.setWebViewClient(new WebViewClient());
+        String entry = "${entry}";
+        if (entry.toLowerCase().endsWith(".html") || entry.toLowerCase().endsWith(".htm")) {
+            webView.loadUrl("file:///android_asset/" + entry);
+        } else {
+            webView.loadDataWithBaseURL("file:///android_asset/", "<h3>${rawName}</h3><p>Bundle siap (${loadedFiles.length} file).</p>", "text/html", "UTF-8", null);
+        }
+        setContentView(webView);
+    }
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) webView.goBack();
+        else super.onBackPressed();
+    }
+}`)
+  });
+
+  entries.push({ path: 'settings.gradle', bytes: enc(`rootProject.name = "${safeName}"\ninclude ':app'\n`) });
+  entries.push({ path: 'build.gradle', bytes: enc(`buildscript { repositories { google(); mavenCentral() } dependencies { classpath 'com.android.tools.build:gradle:8.2.2' } }\nallprojects { repositories { google(); mavenCentral() } }`) });
+  entries.push({ path: 'app/build.gradle', bytes: enc(`plugins { id 'com.android.application' }\nandroid {\n    namespace '${pkg}'\n    compileSdk 34\n    defaultConfig { applicationId "${pkg}"; minSdk 21; targetSdk 34; versionCode 1; versionName "1.0.0" }\n}`) });
+  entries.push({
+    path: '.github/workflows/build-apk.yml',
+    bytes: enc(`name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: '8.4' }
+      - run: gradle assembleDebug
+      - run: mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/${safeName}.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: ${safeName}-apk, path: app/build/outputs/apk/debug/${safeName}.apk }`)
+  });
+
+  return { safeName, entries };
+}
+
+async function ghReq(token, path, method = 'GET', body = null) {
+  const res = await fetch('https://api.github.com' + path, {
+    method,
+    headers: {
+      'Authorization': 'Bearer ' + token,
+      'Accept': 'application/vnd.github+json',
+      'Content-Type': 'application/json'
+    },
+    body: body ? JSON.stringify(body) : null
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${res.status} ${data.message || 'GitHub API error'}`);
+  return data;
+}
+
+async function autoCreateAndPush() {
+  const token = document.getElementById('ghToken').value.trim();
+  const repo = document.getElementById('ghRepo').value.trim();
+  let owner = document.getElementById('ghOwner').value.trim();
+  if (!loadedFiles.length) return logMsg('Pilih file/folder dulu.', 'warn');
+  if (!token || !repo) return logMsg('Isi GitHub Token dan Nama Repo dulu.', 'warn');
+
+  try {
+    if (!owner) {
+      const me = await ghReq(token, '/user');
+      owner = me.login;
+      document.getElementById('ghOwner').value = owner;
+    }
+    logMsg(`Membuat repo ${owner}/${repo}...`);
+    await ghReq(token, '/user/repos', 'POST', { name: repo, private: false, auto_init: true }).catch(e => {
+      if (!String(e.message).includes('422')) throw e;
+      logMsg('Repo sudah ada, lanjut push file...', 'warn');
+    });
+
+    const { safeName, entries } = buildProjectEntries();
+    logMsg(`Push ${entries.length} file ke ${owner}/${repo}...`);
+    for (const item of entries) {
+      let sha;
+      const existing = await ghReq(token, `/repos/${owner}/${repo}/contents/${encodeURIComponent(item.path)}`).catch(() => null);
+      if (existing && existing.sha) sha = existing.sha;
+      await ghReq(token, `/repos/${owner}/${repo}/contents/${encodeURIComponent(item.path)}`, 'PUT', {
+        message: `Add ${item.path}`,
+        content: bytesToBase64(item.bytes),
+        ...(sha ? { sha } : {})
+      });
+    }
+    logMsg(`SUKSES! Buka https://github.com/${owner}/${repo}/actions untuk download ${safeName}.apk.`);
+  } catch (e) {
+    logMsg('ERROR: ' + e.message, 'err');
+  }
+}
+
+// Pure JS ZIP (STORE)
+const crcTable = new Uint32Array(256).map((_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+  return c >>> 0;
+});
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+
+function downloadZipFull() {
+  if (!loadedFiles.length) return logMsg('Pilih file/folder dulu.', 'warn');
+  const { safeName, entries } = buildProjectEntries();
+  const local = [], central = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = new TextEncoder().encode(e.path);
+    const crc = crc32(e.bytes);
+    const lh = new Uint8Array([0x50,0x4b,0x03,0x04,...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(e.bytes.length),...u32(e.bytes.length),...u16(name.length),...u16(0)]);
+    local.push(lh, name, e.bytes);
+    const ch = new Uint8Array([0x50,0x4b,0x01,0x02,...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(e.bytes.length),...u32(e.bytes.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset)]);
+    central.push(ch, name);
+    offset += lh.length + name.length + e.bytes.length;
+  }
+  const cSize = central.reduce((a, b) => a + b.length, 0);
+  const eocd = new Uint8Array([0x50,0x4b,0x05,0x06,...u16(0),...u16(0),...u16(entries.length),...u16(entries.length),...u32(cSize),...u32(offset),...u16(0)]);
+  const blob = new Blob([...local, ...central, eocd], { type: 'application/zip' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${safeName}_full.zip`;
+  a.click();
+  logMsg(`ZIP lengkap terunduh: ${entries.length} item (${loadedFiles.length} file sumber, ${skippedCount} skip).`);
+}
+</script>
+</body>
+</html>
